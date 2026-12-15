@@ -41,6 +41,10 @@ class Settings(BaseSettings):
 
     STT_PROVIDER: str = "auto"
     LOCAL_WHISPER_MODEL: str = "tiny"
+    SARVAM_API_KEY: str = ""
+
+    EMBEDDING_PROVIDER: str = "auto"  # auto | fastembed | offline
+    FASTEMBED_MODEL: str = "BAAI/bge-small-en-v1.5"
 
     RATE_LIMIT_PER_MINUTE: int = 120
 

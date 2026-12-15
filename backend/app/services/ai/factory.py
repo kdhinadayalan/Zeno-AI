@@ -87,8 +87,31 @@ async def run_ai_completion(
 
 
 async def run_ai_embedding(text: str) -> List[float]:
+    settings = get_settings()
+    if settings.EMBEDDING_PROVIDER.lower() == "fastembed":
+        try:
+            vec = _get_fastembed_vec(text, settings.FASTEMBED_MODEL)
+            if vec:
+                return vec
+        except Exception:
+            pass
     provider = get_ai_provider()
     try:
         return await provider.embed(text)
     except Exception:
         return await OfflineDeterministicProvider().embed(text)
+
+
+_fastembed_instance = None
+
+
+def _get_fastembed_vec(text: str, model_name: str) -> List[float]:
+    global _fastembed_instance
+    from fastembed import TextEmbedding  # type: ignore
+
+    if _fastembed_instance is None:
+        _fastembed_instance = TextEmbedding(model_name=model_name)
+    vecs = list(_fastembed_instance.embed([text[:4000]]))
+    if vecs:
+        return [float(x) for x in vecs[0]]
+    return []

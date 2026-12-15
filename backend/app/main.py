@@ -6,7 +6,7 @@ from fastapi import FastAPI, Request, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
-from app.api.routes import auth, conversations, documents, listen, orgs, studio, workspace
+from app.api.routes import auth, conversations, documents, eval, listen, orgs, studio, workspace
 from app.core.config import get_settings
 from app.database.base import init_db
 
@@ -78,3 +78,4 @@ app.include_router(documents.router, prefix="/api")
 app.include_router(studio.router, prefix="/api")
 app.include_router(listen.router, prefix="/api")
 app.include_router(workspace.router, prefix="/api")
+app.include_router(eval.router, prefix="/api")

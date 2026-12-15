@@ -2,7 +2,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import List, Optional
 
-import fitz  # PyMuPDF
+import pymupdf
 from docx import Document as DocxDocument
 from openpyxl import load_workbook
 from pptx import Presentation
@@ -21,12 +21,19 @@ def parse_document_file(file_path: Path, mime_type: str) -> tuple[List[Extracted
     sections: List[ExtractedSection] = []
 
     if ext == ".pdf" or "pdf" in mime_type:
-        doc = fitz.open(str(file_path))
+        doc = pymupdf.open(str(file_path))
         page_count = len(doc)
         for idx, page in enumerate(doc, start=1):
             txt = (page.get_text("text") or "").strip()
             if txt:
                 sections.append(ExtractedSection(text=txt, page_no=idx))
+            elif len(page.get_images()) > 0:
+                sections.append(
+                    ExtractedSection(
+                        text=f"[Page {idx} appears scanned/image-only; text OCR is required to read embedded images.]",
+                        page_no=idx,
+                    )
+                )
         doc.close()
         return sections, page_count
 

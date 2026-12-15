@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 from app.core.audit import record_audit_log
 from app.core.config import get_settings
 from app.core.deps import get_current_user
+from app.core.validation import validate_media_magic_bytes, wrap_untrusted_evidence
 from app.database.base import get_db
 from app.models.entities import (
     ActionItem,
@@ -119,6 +120,7 @@ def _persist_analysis(
 
 
 def _serialize_recording(rec: Recording) -> dict:
+    has_audio = bool(rec.file_path and Path(rec.file_path).exists() and Path(rec.file_path).suffix.lower() not in (".txt", ".md", ".srt", ".vtt"))
     return {
         "id": rec.id,
         "title": rec.title,
@@ -128,6 +130,7 @@ def _serialize_recording(rec: Recording) -> dict:
         "duration_seconds": rec.duration_seconds,
         "status": rec.status,
         "consent_confirmed": rec.consent_confirmed,
+        "has_audio": has_audio,
         "recorded_at": rec.recorded_at,
         "created_at": rec.created_at,
     }
@@ -162,6 +165,8 @@ async def upload_recording(
     max_bytes = settings.MAX_UPLOAD_MB * 1024 * 1024
     if len(raw_bytes) > max_bytes:
         raise HTTPException(status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE, detail="Media file exceeds upload limit.")
+    if not validate_media_magic_bytes(ext, raw_bytes):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=f"File contents do not match '{ext}' media format.")
 
     rec_dir = settings.storage_path / "recordings" / current_user.id
     rec_dir.mkdir(parents=True, exist_ok=True)
@@ -431,6 +436,21 @@ def get_recording_detail(
             for d in docs
         ],
     }
+
+
+@router.get("/recordings/{rec_id}/audio")
+def stream_recording_audio(
+    rec_id: str,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    rec = db.get(Recording, rec_id)
+    if not rec or rec.user_id != current_user.id or not rec.file_path:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Audio file not found")
+    p = Path(rec.file_path)
+    if not p.exists():
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Audio file missing")
+    return FileResponse(path=str(p), media_type=rec.mime_type or "audio/webm")
 
 
 @router.patch("/recordings/{rec_id}")

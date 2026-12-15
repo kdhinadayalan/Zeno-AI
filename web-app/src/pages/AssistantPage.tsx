@@ -14,7 +14,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import { useAuth } from '../hooks/useAuth';
-import { apiFetch } from '../services/api';
+import { apiFetch, getTokens } from '../services/api';
 import type {
   Conversation,
   DocumentItem,
@@ -47,6 +47,7 @@ export function AssistantPage() {
   const [attachedDocId, setAttachedDocId] = useState<string>('');
   const [attachedRecId, setAttachedRecId] = useState<string>('');
   const [sending, setSending] = useState(false);
+  const [liveProgress, setLiveProgress] = useState<string>('');
   const [listening, setListening] = useState(false);
   const [statusNote, setStatusNote] = useState('');
 
@@ -106,17 +107,21 @@ export function AssistantPage() {
     const text = (overrideText ?? input).trim();
     if (!text || sending) return;
     setSending(true);
+    setLiveProgress('Manager Agent planning...');
     setStatusNote('');
 
     try {
       const conv = activeConv || (await createNewChat());
       if (!overrideText) setInput('');
 
-      const res = await apiFetch<{
-        user_message: Message;
-        assistant_message: Message;
-      }>(`/conversations/${conv.id}/messages`, {
+      const apiBase = import.meta.env.VITE_API_BASE_URL || '/api';
+      const { access } = getTokens();
+      const resp = await fetch(`${apiBase}/conversations/${conv.id}/messages/stream`, {
         method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(access ? { Authorization: `Bearer ${access}` } : {}),
+        },
         body: JSON.stringify({
           content: text,
           language,
@@ -125,17 +130,49 @@ export function AssistantPage() {
         }),
       });
 
-      setMessages((prev) => [...prev, res.user_message, res.assistant_message]);
+      if (!resp.ok || !resp.body) {
+        throw new Error(`Stream request failed (${resp.status})`);
+      }
+
+      const reader = resp.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = '';
+
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        const lines = buffer.split('\n\n');
+        buffer = lines.pop() || '';
+        for (const chunk of lines) {
+          const line = chunk.trim();
+          if (!line.startsWith('data: ')) continue;
+          const ev = JSON.parse(line.slice(6));
+          if (ev.type === 'planning' || ev.type === 'critic') {
+            setLiveProgress(ev.message);
+          } else if (ev.type === 'agent_start') {
+            setLiveProgress(`Running ${ev.agent}...`);
+          } else if (ev.type === 'agent_done') {
+            setLiveProgress(`Completed ${ev.agent} (${ev.duration_ms ?? 0} ms)`);
+          } else if (ev.type === 'complete') {
+            setMessages((prev) => [...prev, ev.user_message, ev.assistant_message]);
+          }
+        }
+      }
+
       const updatedConvs = await apiFetch<Conversation[]>('/conversations');
       setConversations(updatedConvs);
     } catch (err) {
       setStatusNote(err instanceof Error ? err.message : 'Failed to send message');
     } finally {
       setSending(false);
+      setLiveProgress('');
     }
   };
 
   const toggleMic = () => {
+    // Voice barge-in: immediately stop TTS playback when user activates microphone
+    if ('speechSynthesis' in window) window.speechSynthesis.cancel();
     const SR = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
     if (!SR) {
       setStatusNote('Browser speech recognition is unavailable here. Please type your prompt.');
@@ -400,7 +437,7 @@ export function AssistantPage() {
           {sending && (
             <div className="flex items-center gap-2 text-xs text-cyan-400">
               <Bot className="h-4 w-4 animate-pulse" />
-              Manager Agent is planning & coordinating specialist agents...
+              {liveProgress || 'Manager Agent is planning & coordinating specialist agents...'}
             </div>
           )}
           <div ref={bottomRef} />

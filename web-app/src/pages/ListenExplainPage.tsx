@@ -18,7 +18,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import { useAuth } from '../hooks/useAuth';
-import { apiDownload, apiFetch } from '../services/api';
+import { apiDownload, apiFetch, getTokens } from '../services/api';
 import type {
   ActionItemOut,
   GeneratedDocOut,
@@ -97,6 +97,8 @@ export function ListenExplainPage() {
   const [exportPreview, setExportPreview] = useState('');
   const [exportedDoc, setExportedDoc] = useState<{ id: string; title: string; format: string } | null>(null);
   const [revealedMcqs, setRevealedMcqs] = useState<Record<number, boolean>>({});
+  const [audioObjectUrl, setAudioObjectUrl] = useState<string | null>(null);
+  const audioRef = useRef<HTMLAudioElement | null>(null);
 
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const chunksRef = useRef<Blob[]>([]);
@@ -126,6 +128,27 @@ export function ListenExplainPage() {
     setExportedDoc(null);
     setActiveTab('Overview');
     setView('detail');
+
+    if (audioObjectUrl) URL.revokeObjectURL(audioObjectUrl);
+    setAudioObjectUrl(null);
+    if (d.recording.has_audio) {
+      const apiBase = import.meta.env.VITE_API_BASE_URL || '/api';
+      const { access } = getTokens();
+      fetch(`${apiBase}/listen/recordings/${id}/audio`, {
+        headers: access ? { Authorization: `Bearer ${access}` } : {},
+      })
+        .then((r) => (r.ok ? r.blob() : null))
+        .then((blob) => {
+          if (blob) setAudioObjectUrl(URL.createObjectURL(blob));
+        })
+        .catch(() => {});
+    }
+  };
+
+  const seekAudioSeconds = (seconds: number) => {
+    if (!audioRef.current) return;
+    audioRef.current.currentTime = seconds;
+    audioRef.current.play().catch(() => {});
   };
 
   const startLiveRecording = async () => {
@@ -654,6 +677,15 @@ export function ListenExplainPage() {
             </button>
           </div>
 
+          {audioObjectUrl && (
+            <div className="rounded-xl border border-slate-800 bg-slate-900/40 p-3">
+              <p className="mb-1.5 text-[11px] text-slate-400">
+                Audio Playback (click any [MM:SS] timestamp in Transcript to jump)
+              </p>
+              <audio ref={audioRef} controls src={audioObjectUrl} className="w-full h-9" />
+            </div>
+          )}
+
           {/* 9 Tabs */}
           <div className="flex flex-wrap gap-1.5 border-b border-slate-800 pb-3">
             {RESULT_TABS.map((tab) => (
@@ -734,7 +766,14 @@ export function ListenExplainPage() {
                     .map((s) => (
                       <div key={s.id} className="rounded-xl border border-slate-800/80 p-3 text-sm">
                         <div className="flex items-center gap-2 text-xs text-cyan-400 mb-1">
-                          <span className="font-mono">[{fmtTimer(s.start_seconds)}]</span>
+                          <button
+                            type="button"
+                            onClick={() => seekAudioSeconds(s.start_seconds)}
+                            className="font-mono hover:underline"
+                            title="Jump to timestamp"
+                          >
+                            [{fmtTimer(s.start_seconds)}]
+                          </button>
                           <span className="font-semibold">{s.speaker_label}</span>
                           {s.is_uncertain && (
                             <span className="rounded bg-amber-500/20 px-1.5 py-0.5 text-[10px] text-amber-300">

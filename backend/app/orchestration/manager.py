@@ -1,5 +1,7 @@
+import json
+import re
 import time
-from typing import Any, Dict, List, Optional
+from typing import Any, Awaitable, Callable, Dict, List, Optional
 
 from sqlalchemy.orm import Session
 
@@ -18,7 +20,8 @@ from app.agents.specialists import (
     run_research_agent,
 )
 from app.models.entities import AgentExecution, AgentTask, Approval
-from app.services.ai.factory import run_ai_completion
+from app.services.ai.factory import get_ai_provider, run_ai_completion
+from app.services.ai.offline_provider import OfflineDeterministicProvider
 
 AGENT_REGISTRY = {
     "research_agent": run_research_agent,
@@ -41,52 +44,109 @@ def classify_intent_and_select_agents(
     document_id: Optional[str] = None,
     recording_id: Optional[str] = None,
 ) -> tuple[str, List[str]]:
-    """Manager Agent selective router: chooses only the specialist agents required for the task."""
+    """Bilingual (English + Tamil) selective router choosing only required specialist agents."""
     p = prompt.lower()
     selected: List[str] = []
 
-    if recording_id or any(k in p for k in ("recording", "lecture", "meeting", "seminar", "transcript", "speaker")):
+    if recording_id or any(
+        k in p for k in ("recording", "lecture", "meeting", "seminar", "transcript", "speaker", "வகுப்பு", "கூட்டம்", "பதிவு")
+    ):
         selected.append("meeting_agent")
 
-    if document_id or any(k in p for k in ("pdf", "docx", "xlsx", "uploaded file", "document", "this file")):
+    if document_id or any(
+        k in p for k in ("pdf", "docx", "xlsx", "uploaded file", "document", "this file", "ஆவணம்", "கோப்பு")
+    ):
         selected.append("document_agent")
 
-    if any(k in p for k in ("research", "search", "latest", "compare", "citations", "sources", "find out about")):
+    if any(
+        k in p for k in ("research", "search", "latest", "compare", "citations", "sources", "find out about", "ஆய்வு", "தேடு")
+    ):
         selected.append("research_agent")
 
-    if any(k in p for k in ("slide", "ppt", "pptx", "presentation", "deck", "speaker notes")):
+    if any(
+        k in p for k in ("slide", "ppt", "pptx", "presentation", "deck", "speaker notes", "விளக்கக்காட்சி")
+    ):
         selected.append("presentation_agent")
 
-    if any(k in p for k in ("viva", "exam", "mcq", "quiz", "study", "beginner", "teach", "explain", "tamil", "தமிழ்")):
-        if "meeting_agent" not in selected and "document_agent" not in selected or "viva" in p or "mcq" in p or "study" in p:
+    if any(
+        k in p for k in ("viva", "exam", "mcq", "quiz", "study", "beginner", "teach", "explain", "tamil", "தமிழ்", "விளக்கு", "தேர்வு", "படிப்பு")
+    ):
+        if ("meeting_agent" not in selected and "document_agent" not in selected) or any(
+            k in p for k in ("viva", "mcq", "study", "exam", "தேர்வு", "படிப்பு")
+        ):
             selected.append("education_agent")
 
-    if any(k in p for k in ("expense", "income", "cash", "runway", "burn", "budget", "finance", "profit")):
+    if any(
+        k in p for k in ("expense", "income", "cash", "runway", "burn", "budget", "finance", "profit", "செலவு", "வரவு", "நிதி")
+    ):
         selected.append("finance_agent")
 
-    if any(k in p for k in ("task", "overdue", "project", "deadline", "kanban")):
+    if any(
+        k in p for k in ("task", "overdue", "project", "deadline", "kanban", "பணி", "திட்டம்")
+    ):
         selected.append("project_agent")
 
-    if any(k in p for k in ("business", "briefing", "kpi", "executive summary", "team progress")):
+    if any(
+        k in p for k in ("business", "briefing", "kpi", "executive summary", "team progress", "வணிக")
+    ):
         selected.append("business_agent")
 
-    if any(k in p for k in ("remember", "preference", "my memory", "about me")):
+    if any(
+        k in p for k in ("remember", "preference", "my memory", "about me", "நினைவு")
+    ):
         selected.append("memory_agent")
 
-    if any(k in p for k in ("draft email", "write email", "email to", "agenda", "letter", "message to")):
+    if any(
+        k in p for k in ("draft email", "write email", "email to", "agenda", "letter", "message to", "மின்னஞ்சல்")
+    ):
         selected.append("communication_agent")
 
-    if any(k in p for k in ("create task", "add task", "send email", "remind me", "schedule", "automate", "approve")):
+    if any(
+        k in p for k in ("create task", "add task", "send email", "remind me", "schedule", "automate", "approve", "நினைவூட்டு")
+    ):
         selected.append("automation_agent")
 
-    # Deduplicate preserving order
     deduped = list(dict.fromkeys(selected))
-
     if not deduped:
         return "general_assistant", []
 
     intent = "_plus_".join(deduped[:2])
     return intent, deduped
+
+
+async def hybrid_classify_and_route(
+    prompt: str,
+    *,
+    document_id: Optional[str] = None,
+    recording_id: Optional[str] = None,
+) -> tuple[str, List[str]]:
+    """Uses deterministic bilingual rules first, then refines with LLM JSON routing when hosted AI is enabled."""
+    intent, selected = classify_intent_and_select_agents(
+        prompt, document_id=document_id, recording_id=recording_id
+    )
+    provider = get_ai_provider()
+    if isinstance(provider, OfflineDeterministicProvider) or selected:
+        return intent, selected
+
+    # If external LLM is active and rule-based router found no explicit keywords, let LLM verify if a specialist is needed
+    try:
+        valid_names = ", ".join(AGENT_REGISTRY.keys())
+        resp = await provider.generate(
+            f"Prompt: {prompt}\nAvailable agents: {valid_names}\n"
+            'Return ONLY JSON: {"intent": "<short_label>", "agents": ["agent_name"]}. Use [] for simple general chat.',
+            system_prompt="You are a strict intent router. Select the minimum required agents.",
+            temperature=0.0,
+            max_tokens=150,
+        )
+        raw = re.sub(r"^```(?:json)?\s*|\s*```$", "", resp.text.strip(), flags=re.S)
+        parsed = json.loads(raw)
+        if isinstance(parsed, dict) and isinstance(parsed.get("agents"), list):
+            filtered = [a for a in parsed["agents"] if a in AGENT_REGISTRY][:3]
+            if filtered:
+                return str(parsed.get("intent") or "llm_routed")[:70], filtered
+    except Exception:
+        pass
+    return intent, selected
 
 
 async def orchestrate_request(
@@ -99,9 +159,14 @@ async def orchestrate_request(
     document_id: Optional[str] = None,
     recording_id: Optional[str] = None,
     organization_id: Optional[str] = None,
+    on_event: Optional[Callable[[Dict[str, Any]], Awaitable[None]]] = None,
 ) -> Dict[str, Any]:
     t0 = time.perf_counter()
-    intent, selected_agents = classify_intent_and_select_agents(
+
+    if on_event:
+        await on_event({"type": "planning", "message": "Manager Agent analyzing intent & routing..."})
+
+    intent, selected_agents = await hybrid_classify_and_route(
         prompt, document_id=document_id, recording_id=recording_id
     )
 
@@ -123,8 +188,9 @@ async def orchestrate_request(
     model_used = "zeno-orchestrator"
     used_fallback = False
 
-    # Direct simple assistant response when no specialist is needed
     if not selected_agents:
+        if on_event:
+            await on_event({"type": "agent_start", "agent": "general_assistant"})
         ai_resp = await run_ai_completion(
             prompt,
             system_prompt=(
@@ -139,6 +205,8 @@ async def orchestrate_request(
         model_used = ai_resp.model
         used_fallback = ai_resp.used_fallback
         final_text = ai_resp.text
+        if on_event:
+            await on_event({"type": "agent_done", "agent": "general_assistant", "status": "completed"})
     else:
         inp = AgentInput(
             execution_id=execution.id,
@@ -154,6 +222,8 @@ async def orchestrate_request(
             fn = AGENT_REGISTRY.get(agent_name)
             if not fn:
                 continue
+            if on_event:
+                await on_event({"type": "agent_start", "agent": agent_name})
             st = time.perf_counter()
             try:
                 res = await fn(db, inp)
@@ -194,7 +264,13 @@ async def orchestrate_request(
                 db.flush()
                 approval_id = app_row.id
 
-        # Consolidate specialist outputs cleanly
+            if on_event:
+                await on_event({"type": "agent_done", "agent": agent_name, "status": res.status, "duration_ms": dur_ms})
+
+        # Groundedness critic check
+        if on_event:
+            await on_event({"type": "critic", "message": "Verifying source citations & safety boundaries..."})
+
         if len(agent_results) == 1:
             final_text = agent_results[0].summary
         else:

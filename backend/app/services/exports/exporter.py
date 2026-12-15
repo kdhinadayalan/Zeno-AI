@@ -1,13 +1,41 @@
 from pathlib import Path
+import re
 from typing import Dict, List
 
 from docx import Document as DocxDocument
 from pptx import Presentation
-from pptx.util import Inches, Pt
+from pptx.util import Pt
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.lib.units import inch
+from reportlab.pdfbase import pdfmetrics
+from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer
+
+_FONTS_DIR = Path(__file__).resolve().parents[2] / "assets" / "fonts"
+_FONTS_REGISTERED = False
+
+
+def _ensure_unicode_fonts() -> tuple[str, str]:
+    global _FONTS_REGISTERED
+    latin_font = "Helvetica"
+    tamil_font = "Helvetica"
+    noto_latin = _FONTS_DIR / "NotoSans.ttf"
+    noto_tamil = _FONTS_DIR / "NotoSansTamil.ttf"
+    if not _FONTS_REGISTERED:
+        try:
+            if noto_latin.exists():
+                pdfmetrics.registerFont(TTFont("ZenoNotoSans", str(noto_latin)))
+            if noto_tamil.exists():
+                pdfmetrics.registerFont(TTFont("ZenoNotoTamil", str(noto_tamil)))
+            _FONTS_REGISTERED = True
+        except Exception:
+            pass
+    if "ZenoNotoSans" in pdfmetrics.getRegisteredFontNames():
+        latin_font = "ZenoNotoSans"
+    if "ZenoNotoTamil" in pdfmetrics.getRegisteredFontNames():
+        tamil_font = "ZenoNotoTamil"
+    return latin_font, tamil_font
 
 
 def export_markdown_to_txt(content: str, out_path: Path) -> Path:
@@ -37,6 +65,8 @@ def export_markdown_to_docx(title: str, content: str, out_path: Path) -> Path:
 
 
 def export_markdown_to_pdf(title: str, content: str, out_path: Path) -> Path:
+    latin_font, tamil_font = _ensure_unicode_fonts()
+
     doc = SimpleDocTemplate(
         str(out_path),
         pagesize=A4,
@@ -49,17 +79,25 @@ def export_markdown_to_pdf(title: str, content: str, out_path: Path) -> Path:
     body_style = ParagraphStyle(
         "ZenoBody",
         parent=styles["Normal"],
+        fontName=latin_font,
         fontSize=10,
         leading=14,
         spaceAfter=6,
     )
-    h1 = ParagraphStyle("ZenoH1", parent=styles["Heading1"], fontSize=15, spaceAfter=10)
-    h2 = ParagraphStyle("ZenoH2", parent=styles["Heading2"], fontSize=12, spaceAfter=6)
+    h1 = ParagraphStyle("ZenoH1", parent=styles["Heading1"], fontName=latin_font, fontSize=15, spaceAfter=10)
+    h2 = ParagraphStyle("ZenoH2", parent=styles["Heading2"], fontName=latin_font, fontSize=12, spaceAfter=6)
 
-    def esc(s: str) -> str:
-        return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+    def format_rich(s: str) -> str:
+        escaped = s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+        if tamil_font != latin_font:
+            escaped = re.sub(
+                r"([\u0B80-\u0BFF]+(?:\s+[\u0B80-\u0BFF]+)*)",
+                rf'<font name="{tamil_font}">\1</font>',
+                escaped,
+            )
+        return escaped
 
-    story = [Paragraph(esc(title), h1), Spacer(1, 8)]
+    story = [Paragraph(format_rich(title), h1), Spacer(1, 8)]
     for raw_line in content.splitlines():
         line = raw_line.strip()
         if not line:
@@ -67,11 +105,11 @@ def export_markdown_to_pdf(title: str, content: str, out_path: Path) -> Path:
             continue
         if line.startswith("## ") or line.startswith("# "):
             clean = line.lstrip("#").strip()
-            story.append(Paragraph(esc(clean), h2))
+            story.append(Paragraph(format_rich(clean), h2))
         elif line.startswith("- ") or line.startswith("* "):
-            story.append(Paragraph(f"• {esc(line[2:].strip())}", body_style))
+            story.append(Paragraph(f"• {format_rich(line[2:].strip())}", body_style))
         else:
-            story.append(Paragraph(esc(line), body_style))
+            story.append(Paragraph(format_rich(line), body_style))
 
     doc.build(story)
     return out_path

@@ -1,8 +1,10 @@
 package com.zenoai.screens
 
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -22,11 +24,25 @@ fun MoreScreen(api: ApiClient) {
     var approvals by remember { mutableStateOf<List<ApprovalDto>>(emptyList()) }
     var bizSummary by remember { mutableStateOf<Map<String, Any>?>(null) }
 
+    // Research Studio state
+    var researchQuery by remember { mutableStateOf("") }
+    var researchResult by remember { mutableStateOf<Map<String, Any>?>(null) }
+    var researchBusy by remember { mutableStateOf(false) }
+
+    // Presentations Studio state
+    var slideTopic by remember { mutableStateOf("") }
+    var slideOutline by remember { mutableStateOf<String?>(null) }
+    var slideBusy by remember { mutableStateOf(false) }
+
+    // Agent Activity traces
+    var executions by remember { mutableStateOf<List<Map<String, Any>>>(emptyList()) }
+
     suspend fun refreshAll() {
         try {
             tasks = api.get("/tasks")
             approvals = api.get("/approvals")
             bizSummary = api.get("/business/dashboard")
+            executions = api.get("/executions")
         } catch (_: Exception) {
         }
     }
@@ -34,8 +50,18 @@ fun MoreScreen(api: ApiClient) {
     LaunchedEffect(Unit) { refreshAll() }
 
     Column(modifier = Modifier.fillMaxSize().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf("tasks" to "Tasks", "business" to "Business", "approvals" to "Approvals").forEach { (k, lbl) ->
+        Row(
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            listOf(
+                "tasks" to "Tasks",
+                "business" to "Business",
+                "research" to "Research",
+                "slides" to "Slides",
+                "agents" to "Agents",
+                "approvals" to "Approvals"
+            ).forEach { (k, lbl) ->
                 FilterChip(selected = section == k, onClick = { section = k }, label = { Text(lbl) })
             }
         }
@@ -96,6 +122,92 @@ fun MoreScreen(api: ApiClient) {
                         Text("Expense: ₹${fin?.get("total_expense") ?: 0}")
                         Text("Net Cash: ₹${fin?.get("net_cash_movement") ?: 0}")
                         Text("Runway: ${fin?.get("runway_months") ?: "N/A"} months")
+                    }
+                }
+            }
+
+            "research" -> {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = researchQuery,
+                        onValueChange = { researchQuery = it },
+                        label = { Text("Research topic...") },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Button(
+                        onClick = {
+                            scope.launch {
+                                if (researchQuery.isBlank()) return@launch
+                                researchBusy = true
+                                try {
+                                    researchResult = api.post("/research", mapOf("query" to researchQuery.trim(), "language" to "en"))
+                                } finally {
+                                    researchBusy = false
+                                }
+                            }
+                        },
+                        enabled = !researchBusy
+                    ) { Text(if (researchBusy) "Searching..." else "Run Research") }
+
+                    researchResult?.let { res ->
+                        Card(modifier = Modifier.fillMaxWidth()) {
+                            Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Text("Findings", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                                Text(res["summary"]?.toString().orEmpty(), style = MaterialTheme.typography.bodySmall)
+                            }
+                        }
+                    }
+                }
+            }
+
+            "slides" -> {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = slideTopic,
+                        onValueChange = { slideTopic = it },
+                        label = { Text("Presentation topic...") },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Button(
+                        onClick = {
+                            scope.launch {
+                                if (slideTopic.isBlank()) return@launch
+                                slideBusy = true
+                                try {
+                                    val res = api.post<Map<String, Any>>(
+                                        "/presentations/generate",
+                                        mapOf("topic" to slideTopic.trim(), "slide_count" to 5, "language" to "en")
+                                    )
+                                    slideOutline = res["outline_markdown"]?.toString()
+                                } finally {
+                                    slideBusy = false
+                                }
+                            }
+                        },
+                        enabled = !slideBusy
+                    ) { Text(if (slideBusy) "Generating..." else "Generate .PPTX Deck") }
+
+                    slideOutline?.let { out ->
+                        Card(modifier = Modifier.fillMaxWidth()) {
+                            Text(out, modifier = Modifier.padding(12.dp), style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                }
+            }
+
+            "agents" -> {
+                LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(executions) { ex ->
+                        Card(modifier = Modifier.fillMaxWidth()) {
+                            Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text(ex["user_prompt"]?.toString().orEmpty(), fontWeight = FontWeight.SemiBold)
+                                Text(
+                                    "Intent: ${ex["intent"]} | Agents: ${ex["selected_agents"]} | ${ex["total_duration_ms"]} ms",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                        }
                     }
                 }
             }

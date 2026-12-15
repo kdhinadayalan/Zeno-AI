@@ -74,6 +74,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   };
 
   const logout = () => {
+    const { refresh } = getTokens();
+    if (refresh) {
+      apiFetch('/auth/logout', {
+        method: 'POST',
+        body: JSON.stringify({ refresh_token: refresh }),
+      }).catch(() => {});
+    }
     clearTokens();
     setUser(null);
   };

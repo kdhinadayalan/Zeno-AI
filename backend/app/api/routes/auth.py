@@ -1,12 +1,14 @@
+from datetime import datetime, timezone
+
 import jwt
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
 from app.core.audit import record_audit_log
 from app.core.deps import get_current_user
-from app.core.security import create_token, decode_token, hash_password, verify_password
+from app.core.security import create_token, decode_token, hash_jti, hash_password, verify_password
 from app.database.base import get_db
-from app.models.entities import User, UserSettings
+from app.models.entities import RevokedToken, User, UserSettings
 from app.schemas.auth import (
     LoginRequest,
     RefreshRequest,
@@ -82,8 +84,14 @@ def refresh_tokens(payload: RefreshRequest, db: Session = Depends(get_db)):
     try:
         decoded = decode_token(payload.refresh_token, expected_type="refresh")
         user_id = decoded.get("sub")
+        jti = decoded.get("jti")
     except jwt.InvalidTokenError:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid or expired refresh token")
+
+    if jti:
+        revoked = db.query(RevokedToken).filter(RevokedToken.jti_hash == hash_jti(jti)).first()
+        if revoked:
+            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Refresh token has been revoked")
 
     user = db.get(User, user_id)
     if not user or not user.is_active:
@@ -93,6 +101,40 @@ def refresh_tokens(payload: RefreshRequest, db: Session = Depends(get_db)):
         access_token=create_token(user.id, "access"),
         refresh_token=create_token(user.id, "refresh"),
     )
+
+
+@router.post("/auth/logout")
+def logout(
+    payload: RefreshRequest,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    try:
+        decoded = decode_token(payload.refresh_token, expected_type="refresh")
+        jti = decoded.get("jti")
+        exp = decoded.get("exp")
+        if jti and decoded.get("sub") == current_user.id:
+            jh = hash_jti(jti)
+            if not db.query(RevokedToken).filter(RevokedToken.jti_hash == jh).first():
+                db.add(
+                    RevokedToken(
+                        jti_hash=jh,
+                        user_id=current_user.id,
+                        expires_at=datetime.fromtimestamp(int(exp), tz=timezone.utc) if exp else datetime.now(timezone.utc),
+                    )
+                )
+    except jwt.InvalidTokenError:
+        pass
+
+    record_audit_log(
+        db,
+        actor_id=current_user.id,
+        action="user.logout",
+        target_type="user",
+        target_id=current_user.id,
+    )
+    db.commit()
+    return {"status": "logged_out"}
 
 
 @router.get("/me", response_model=UserOut)

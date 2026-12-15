@@ -169,6 +169,7 @@ fun AssistantScreen(api: ApiClient, voice: VoiceHelper) {
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             IconButton(onClick = {
+                voice.stopSpeaking()
                 if (ContextCompat.checkSelfPermission(ctx, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
                     listening = true
                     voice.startListening(

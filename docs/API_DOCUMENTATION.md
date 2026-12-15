@@ -10,7 +10,8 @@ Authentication: `Authorization: Bearer <access_token>` (JWT HS256)
 | `GET` | `/api/health` | Backend health, active AI provider, and database dialect |
 | `POST` | `/api/auth/register` | Register a new user (`name`, `email`, `password`) -> returns JWT pair |
 | `POST` | `/api/auth/login` | Authenticate user -> returns JWT pair |
-| `POST` | `/api/auth/refresh` | Exchange `refresh_token` for new access/refresh tokens |
+| `POST` | `/api/auth/refresh` | Exchange `refresh_token` for new access/refresh tokens (checks revocation) |
+| `POST` | `/api/auth/logout` | Revoke refresh token JTI & record logout audit event |
 | `GET` | `/api/me` | Get authenticated user profile & settings |
 | `PATCH` | `/api/settings` | Update language (`en`/`ta`/`ta-en`/`auto`), theme (`dark`/`light`), voice & explain defaults |
 
@@ -21,6 +22,7 @@ Authentication: `Authorization: Bearer <access_token>` (JWT HS256)
 | `GET` | `/api/conversations` | List user's conversations |
 | `GET` | `/api/conversations/{id}/messages` | Fetch conversation messages & metadata |
 | `POST` | `/api/conversations/{id}/messages` | Send prompt -> Manager Agent routes to selective specialists & returns answer, citations, approval ID |
+| `POST` | `/api/conversations/{id}/messages/stream` | SSE stream emitting live `planning`, `agent_start`, `agent_done`, `critic`, and `complete` events |
 | `DELETE` | `/api/conversations/{id}` | Delete user's conversation |
 
 ## 3. Documents & RAG
@@ -48,6 +50,7 @@ Authentication: `Authorization: Bearer <access_token>` (JWT HS256)
 | `POST` | `/api/listen/recordings/live` | Save live SpeechRecognizer/Web Speech transcript recording |
 | `GET` | `/api/listen/recordings` | List & filter recordings (`category`, `search`) |
 | `GET` | `/api/listen/recordings/{id}` | Get recording, transcript segments, 13-part summary, 7 simple modes, study notes, action items & exports |
+| `GET` | `/api/listen/recordings/{id}/audio` | Stream stored recording audio for timestamped playback |
 | `PATCH` | `/api/listen/recordings/{id}` | Rename or re-categorize recording |
 | `DELETE` | `/api/listen/recordings/{id}` | Delete recording, media file & derived artifacts |
 | `PUT` | `/api/listen/recordings/{id}/transcript` | Edit transcript text manually & optionally re-analyze |
@@ -72,3 +75,5 @@ Authentication: `Authorization: Bearer <access_token>` (JWT HS256)
 | `POST` | `/api/approvals/{id}/decision` | Approve or reject proposed automation actions |
 | `GET` | `/api/audit-logs` | View user security audit trail |
 | `GET` | `/api/usage` | View AI provider & token usage logs |
+| `POST` | `/api/eval/run` | Run 25-case Single-Agent vs. ZENO Multi-Agent benchmark |
+| `GET` | `/api/eval/runs` | List stored evaluation benchmark runs |

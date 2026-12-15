@@ -1,11 +1,45 @@
 from dataclasses import dataclass
 from pathlib import Path
+import subprocess
 from typing import List, Optional
 import wave
 
 import httpx
 
 from app.core.config import get_settings
+
+VIDEO_EXTS = {".mp4", ".mkv", ".mov", ".avi"}
+
+
+def extract_audio_from_video_ffmpeg(video_path: Path) -> Optional[Path]:
+    """Extracts a lightweight 16 kHz mono WAV audio track from video uploads using imageio-ffmpeg."""
+    if video_path.suffix.lower() not in VIDEO_EXTS:
+        return None
+    out_wav = video_path.with_suffix(".extracted.wav")
+    try:
+        import imageio_ffmpeg  # type: ignore
+
+        ffmpeg_exe = imageio_ffmpeg.get_ffmpeg_exe()
+        cmd = [
+            ffmpeg_exe,
+            "-y",
+            "-i",
+            str(video_path),
+            "-vn",
+            "-acodec",
+            "pcm_s16le",
+            "-ar",
+            "16000",
+            "-ac",
+            "1",
+            str(out_wav),
+        ]
+        proc = subprocess.run(cmd, capture_output=True, timeout=60)
+        if proc.returncode == 0 and out_wav.exists() and out_wav.stat().st_size > 44:
+            return out_wav
+    except Exception:
+        pass
+    return None
 
 
 @dataclass
@@ -89,7 +123,8 @@ async def transcribe_media_file(
     supplied_live_transcript: Optional[str] = None,
 ) -> TranscriptionResult:
     settings = get_settings()
-    duration = probe_wav_duration(file_path)
+    working_audio = extract_audio_from_video_ffmpeg(file_path) or file_path
+    duration = probe_wav_duration(working_audio)
 
     # 1. If client supplied live SpeechRecognizer / Web Speech API transcript alongside audio
     if supplied_live_transcript and supplied_live_transcript.strip():
@@ -126,8 +161,8 @@ async def transcribe_media_file(
                 data_fields["language"] = lang_hint
 
             async with httpx.AsyncClient(timeout=60.0) as client:
-                with file_path.open("rb") as f:
-                    files = {"file": (file_path.name, f, "application/octet-stream")}
+                with working_audio.open("rb") as f:
+                    files = {"file": (working_audio.name, f, "application/octet-stream")}
                     resp = await client.post(
                         "https://api.groq.com/openai/v1/audio/transcriptions",
                         headers={"Authorization": f"Bearer {settings.GROQ_API_KEY}"},
@@ -168,6 +203,37 @@ async def transcribe_media_file(
         except Exception:
             pass
 
+    # 3b. Optional Sarvam AI Saaras STT (for Tamil / Tanglish code-mixed speech when SARVAM_API_KEY is set)
+    if settings.SARVAM_API_KEY and settings.STT_PROVIDER in ("auto", "sarvam"):
+        try:
+            async with httpx.AsyncClient(timeout=60.0) as client:
+                with working_audio.open("rb") as f:
+                    files = {"file": (working_audio.name, f, "audio/wav")}
+                    data = {
+                        "model": "saaras:v3",
+                        "mode": "codemix" if language_mode in ("ta-en", "auto") else "transcribe",
+                    }
+                    resp = await client.post(
+                        "https://api.sarvam.ai/speech-to-text",
+                        headers={"api-subscription-key": settings.SARVAM_API_KEY},
+                        data=data,
+                        files=files,
+                    )
+                    resp.raise_for_status()
+                    res = resp.json()
+            text = (res.get("transcript") or "").strip()
+            if text:
+                segs = build_segments_from_text(text, total_duration=duration)
+                return TranscriptionResult(
+                    full_text=text,
+                    language_detected=res.get("language_code") or language_mode,
+                    provider="sarvam_saaras",
+                    segments=segs,
+                    duration_seconds=duration or (segs[-1].end_seconds if segs else 0.0),
+                )
+        except Exception:
+            pass
+
     # 4. Optional local faster-whisper (if installed by user)
     if settings.STT_PROVIDER in ("auto", "local_whisper"):
         try:
@@ -175,7 +241,7 @@ async def transcribe_media_file(
 
             model = WhisperModel(settings.LOCAL_WHISPER_MODEL, device="cpu", compute_type="int8")
             lang_arg = "ta" if language_mode == "ta" else ("en" if language_mode == "en" else None)
-            seg_iter, info = model.transcribe(str(file_path), language=lang_arg)
+            seg_iter, info = model.transcribe(str(working_audio), language=lang_arg, vad_filter=True)
             segs = []
             for idx, s in enumerate(seg_iter):
                 txt = s.text.strip()

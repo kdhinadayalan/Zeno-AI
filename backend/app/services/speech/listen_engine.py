@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 
 from app.services.ai.factory import get_ai_provider, run_ai_completion
 from app.services.ai.offline_provider import OfflineDeterministicProvider
+from app.services.speech.study_notes import build_structured_study_pack
 
 
 def _extract_sentences(text: str) -> List[str]:
@@ -100,41 +101,7 @@ def _deterministic_listen_analysis(
         f"Topic {i + 1}: {s}" for i, s in enumerate(discussion_points[:5])
     )
 
-    study_notes = {
-        "topics": [{"topic": f"Section {i + 1}", "summary": s} for i, s in enumerate(discussion_points[:5])],
-        "definitions": [
-            {"term": t, "definition": f"Concept referenced in recording: {sentences[0][:120]} [Based on Transcript]"}
-            for t in tech_terms[:5]
-        ],
-        "important_concepts": discussion_points[:5],
-        "examples": key_explanations[:3],
-        "formulas": [s for s in sentences if "=" in s][:4],
-        "exam_key_points": discussion_points[:5],
-        "short_answer_questions": [
-            {"question": f"Briefly explain: {pt[:90]}?", "answer": pt}
-            for pt in discussion_points[:3]
-        ],
-        "long_answer_questions": [
-            {
-                "question": f"Discuss the core concepts covered in '{title}' in detail.",
-                "answer": overview,
-            }
-        ],
-        "mcqs": [
-            {
-                "question": f"Which of the following was directly discussed in '{title}'?",
-                "options": [
-                    discussion_points[0][:90],
-                    "Unrelated hardware overclocking only",
-                    "None of the above topics",
-                    "Only external unrelated finance logs",
-                ],
-                "answer": discussion_points[0][:90],
-            }
-        ],
-        "revision_summary": f"{title}: {overview}",
-        "ai_added_note": "Explanations tagged [AI-Added] are supplementary; primary points are extracted from the transcript.",
-    }
+    study_notes = build_structured_study_pack(title, transcript_text, language_mode)
 
     meeting_intel = {
         "agenda_summary": title,

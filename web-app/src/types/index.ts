@@ -97,6 +97,7 @@ export interface RecordingItem {
   duration_seconds: number;
   status: string;
   consent_confirmed: boolean;
+  has_audio?: boolean;
   recorded_at: string;
   created_at: string;
 }

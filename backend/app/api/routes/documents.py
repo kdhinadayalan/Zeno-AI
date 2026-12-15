@@ -10,6 +10,7 @@ from app.agents.specialists import run_document_agent
 from app.core.audit import record_audit_log
 from app.core.config import get_settings
 from app.core.deps import get_current_user
+from app.core.validation import validate_document_magic_bytes
 from app.database.base import get_db
 from app.models.entities import AgentExecution, Document, DocumentChunk, User
 from app.schemas.modules import DocumentAskRequest, DocumentOut
@@ -42,6 +43,11 @@ async def upload_document(
         raise HTTPException(
             status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
             detail=f"File exceeds {settings.MAX_UPLOAD_MB} MB limit.",
+        )
+    if not validate_document_magic_bytes(ext, raw_bytes):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"File contents do not match declared '{ext}' document signature.",
         )
 
     user_dir = settings.storage_path / "uploads" / current_user.id

@@ -1,3 +1,5 @@
+import hashlib
+import uuid
 from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, Optional
 
@@ -40,6 +42,7 @@ def create_token(
     payload: Dict[str, Any] = {
         "sub": subject,
         "type": token_type,
+        "jti": uuid.uuid4().hex,
         "iat": int(now.timestamp()),
         "exp": int((now + expires_delta).timestamp()),
     }
@@ -54,3 +57,7 @@ def decode_token(token: str, expected_type: Optional[str] = "access") -> Dict[st
     if expected_type and payload.get("type") != expected_type:
         raise jwt.InvalidTokenError("Invalid token type")
     return payload
+
+
+def hash_jti(jti: str) -> str:
+    return hashlib.sha256(jti.encode("utf-8")).hexdigest()
