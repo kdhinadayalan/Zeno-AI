@@ -1,0 +1,27 @@
+# Python
+backend/.venv/
+backend/__pycache__/
+**/__pycache__/
+**/.pytest_cache/
+*.pyc
+*.db
+*.sqlite*
+backend/.env
+.env
+backend/storage/uploads/*
+backend/storage/recordings/*
+backend/storage/generated/*
+
+# Node / Web
+web-app/node_modules/
+web-app/dist/
+web-app/.env
+*.tsbuildinfo
+
+# Android
+android-app/.gradle/
+android-app/build/
+android-app/app/build/
+android-app/local.properties
+android-app/*.iml
+.idea/

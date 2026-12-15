@@ -1,0 +1,47 @@
+services:
+  db:
+    image: pgvector/pgvector:pg16
+    container_name: zeno-postgres
+    environment:
+      POSTGRES_USER: zeno
+      POSTGRES_PASSWORD: zeno_password
+      POSTGRES_DB: zeno_db
+    ports:
+      - "5432:5432"
+    volumes:
+      - zeno_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U zeno -d zeno_db"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  backend:
+    build:
+      context: ./backend
+    container_name: zeno-backend
+    environment:
+      DATABASE_URL: postgresql+psycopg://zeno:zeno_password@db:5432/zeno_db
+      SECRET_KEY: change-me-in-production-use-env-file
+      AI_PROVIDER: ${AI_PROVIDER:-offline}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GROQ_API_KEY: ${GROQ_API_KEY:-}
+    ports:
+      - "8000:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+    volumes:
+      - ./backend/storage:/app/storage
+
+  web:
+    build:
+      context: ./web-app
+    container_name: zeno-web
+    ports:
+      - "5173:80"
+    depends_on:
+      - backend
+
+volumes:
+  zeno_pgdata:
