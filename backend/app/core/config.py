@@ -24,8 +24,11 @@ class Settings(BaseSettings):
     STORAGE_DIR: str = "./storage"
     MAX_UPLOAD_MB: int = 50
 
-    AI_PROVIDER: str = "offline"  # offline | gemini | groq | openai_compatible
+    AI_PROVIDER: str = "offline"  # offline | ollama | gemini | groq | openai_compatible
     AI_FALLBACK_TO_OFFLINE: bool = True
+
+    OLLAMA_BASE_URL: str = "http://127.0.0.1:11434/v1"
+    OLLAMA_MODEL: str = "gemma3:1b"
 
     GEMINI_API_KEY: str = ""
     GEMINI_MODEL: str = "gemini-2.5-flash"

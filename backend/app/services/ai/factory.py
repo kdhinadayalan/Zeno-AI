@@ -29,11 +29,19 @@ def get_ai_provider() -> BaseAIProvider:
             model=settings.GROQ_MODEL,
         )
 
-    if choice == "openai_compatible" and settings.OPENAI_COMPAT_BASE_URL and settings.OPENAI_COMPAT_API_KEY:
+    if choice == "ollama":
+        return OpenAICompatibleProvider(
+            name="ollama",
+            base_url=settings.OLLAMA_BASE_URL,
+            api_key="ollama",
+            model=settings.OLLAMA_MODEL,
+        )
+
+    if choice == "openai_compatible" and settings.OPENAI_COMPAT_BASE_URL:
         return OpenAICompatibleProvider(
             name="openai_compatible",
             base_url=settings.OPENAI_COMPAT_BASE_URL,
-            api_key=settings.OPENAI_COMPAT_API_KEY,
+            api_key=settings.OPENAI_COMPAT_API_KEY or "local",
             model=settings.OPENAI_COMPAT_MODEL or "gpt-4o-mini",
         )
 
