@@ -75,5 +75,12 @@ Authentication: `Authorization: Bearer <access_token>` (JWT HS256)
 | `POST` | `/api/approvals/{id}/decision` | Approve or reject proposed automation actions |
 | `GET` | `/api/audit-logs` | View user security audit trail |
 | `GET` | `/api/usage` | View AI provider & token usage logs |
+| `GET` | `/api/usage/summary` | View monthly AI token & TTS character budget utilization |
+| `POST` | `/api/finance/import` | Import `.xlsx`/`.csv` ledger rows into deterministic finance analytics |
+| `GET` | `/api/business/briefing` | Generate 60-second spoken executive morning briefing |
+| `POST` / `GET` / `PATCH` | `/api/hr/records` | Manage HR onboarding, leave, attendance & reviews |
+| `POST` | `/api/voice/speak` | Synthesize female `en-IN` / `ta-IN` speech (Google Cloud / Edge-TTS / fallback) |
+| `POST` | `/api/voice/transcribe` | Transcribe short voice clip without saving a recording |
+| `POST` | `/api/listen/recordings/{id}/propose-followup` | Draft meeting follow-up email into Human-in-the-Loop Approvals |
 | `POST` | `/api/eval/run` | Run 25-case Single-Agent vs. ZENO Multi-Agent benchmark |
 | `GET` | `/api/eval/runs` | List stored evaluation benchmark runs |

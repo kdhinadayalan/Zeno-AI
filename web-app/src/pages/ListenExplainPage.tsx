@@ -988,6 +988,8 @@ export function ListenExplainPage() {
                   <option value="seminar_summary">Seminar Summary</option>
                   <option value="topic_study_notes">Topic-Wise Study Notes</option>
                   <option value="action_item_report">Action-Item Report</option>
+                  <option value="executive_proposal">Executive Client Proposal</option>
+                  <option value="followup_email_draft">Follow-Up Email Draft</option>
                   <option value="full_transcript">Full Transcript Document</option>
                 </select>
 
@@ -1006,6 +1008,25 @@ export function ListenExplainPage() {
                   className="rounded-xl bg-cyan-500 px-4 py-2 text-xs font-semibold text-slate-950"
                 >
                   Generate Preview
+                </button>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-800/80 bg-slate-900/40 p-3 text-xs">
+                <span className="text-slate-300">
+                  Business Workflow: Draft a post-meeting follow-up email and send it to the Approval Queue before sending.
+                </span>
+                <button
+                  onClick={async () => {
+                    const res = await apiFetch<{ approval_id: string; draft_preview: string }>(
+                      `/listen/recordings/${detail.recording.id}/propose-followup`,
+                      { method: 'POST' }
+                    );
+                    setExportPreview(res.draft_preview);
+                    setStatusError('');
+                  }}
+                  className="rounded-xl border border-emerald-500/40 bg-emerald-500/15 px-3 py-1.5 font-semibold text-emerald-400 hover:bg-emerald-500/25"
+                >
+                  Propose Follow-Up Email (Approvals)
                 </button>
               </div>
 

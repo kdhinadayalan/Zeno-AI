@@ -25,6 +25,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../hooks/useAuth';
 import { apiFetch, getTokens } from '../services/api';
+import { speakFemaleVoice, stopZenoSpeech } from '../services/voice';
 import type {
   ApprovalItem,
   Conversation,
@@ -163,17 +164,22 @@ export function HomePage() {
     }
   };
 
-  const speakBriefing = (text: string) => {
-    if (!('speechSynthesis' in window)) return;
-    window.speechSynthesis.cancel();
-    const u = new SpeechSynthesisUtterance(text.slice(0, 700));
-    u.lang = language === 'ta' ? 'ta-IN' : 'en-US';
-    u.rate = user?.settings?.tts_rate || 1.0;
-    window.speechSynthesis.speak(u);
+  const speakBriefing = async (text?: string) => {
+    if (text) {
+      await speakFemaleVoice(text, language, user?.settings?.tts_rate || 1.0);
+      return;
+    }
+    try {
+      const brief = await apiFetch<{ spoken_text: string }>('/business/briefing');
+      setHudReply(brief.spoken_text);
+      await speakFemaleVoice(brief.spoken_text, language, user?.settings?.tts_rate || 1.0);
+    } catch {
+      // ignore offline error
+    }
   };
 
   const toggleVoiceInput = () => {
-    if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+    stopZenoSpeech();
     const SR = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
     if (!SR) {
       setHudReply('Browser Speech Recognition is unavailable here. Type your request below or open AI Assistant.');
@@ -457,19 +463,28 @@ export function HomePage() {
                 <p className="font-bold text-sm text-cyan-300">
                   {greeting}, {user?.name?.split(' ')[0] || 'Executive'}!
                 </p>
-                <button
-                  type="button"
-                  onClick={() =>
-                    speakBriefing(
-                      hudReply ||
-                        `${greeting} ${user?.name}. You have ${pendingTasks.length} active tasks, ${docsCount} indexed documents, and ${recordings.length} recordings.`
-                    )
-                  }
-                  className="text-cyan-400 hover:text-cyan-300"
-                  title="Read Briefing Aloud"
-                >
-                  <Volume2 className="h-4 w-4" />
-                </button>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => speakBriefing()}
+                    className="rounded-full border border-cyan-500/40 bg-cyan-500/15 px-2.5 py-0.5 text-[10px] font-semibold text-cyan-300 hover:bg-cyan-500/25"
+                  >
+                    60s CEO Brief
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      speakBriefing(
+                        hudReply ||
+                          `${greeting} ${user?.name}. You have ${pendingTasks.length} active tasks, ${docsCount} indexed documents, and ${recordings.length} recordings.`
+                      )
+                    }
+                    className="text-cyan-400 hover:text-cyan-300"
+                    title="Read Briefing Aloud (Female Voice)"
+                  >
+                    <Volume2 className="h-4 w-4" />
+                  </button>
+                </div>
               </div>
 
               {hudReply ? (

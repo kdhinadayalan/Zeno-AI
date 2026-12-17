@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../hooks/useAuth';
 import { apiFetch, getTokens } from '../services/api';
+import { speakFemaleVoice, stopZenoSpeech } from '../services/voice';
 import type {
   Conversation,
   DocumentItem,
@@ -172,7 +173,7 @@ export function AssistantPage() {
 
   const toggleMic = () => {
     // Voice barge-in: immediately stop TTS playback when user activates microphone
-    if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+    stopZenoSpeech();
     const SR = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
     if (!SR) {
       setStatusNote('Browser speech recognition is unavailable here. Please type your prompt.');
@@ -201,12 +202,7 @@ export function AssistantPage() {
   };
 
   const speakText = (text: string) => {
-    if (!('speechSynthesis' in window)) return;
-    window.speechSynthesis.cancel();
-    const utter = new SpeechSynthesisUtterance(text.slice(0, 1200));
-    utter.lang = language === 'ta' ? 'ta-IN' : 'en-US';
-    utter.rate = user?.settings?.tts_rate || 1.0;
-    window.speechSynthesis.speak(utter);
+    speakFemaleVoice(text, language, user?.settings?.tts_rate || 1.0);
   };
 
   const handleApproval = async (approvalId: string, decision: 'approve' | 'reject') => {

@@ -4,6 +4,10 @@ export interface UserSettings {
   voice_enabled: boolean;
   tts_rate: number;
   default_explain_mode: string;
+  confidential_mode?: boolean;
+  monthly_token_limit?: number;
+  monthly_tts_char_limit?: number;
+  alert_threshold_pct?: number;
 }
 
 export interface User {

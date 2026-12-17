@@ -260,6 +260,50 @@ def build_export_markdown(
         ])
         return "\n".join(lines)
 
+    if doc_kind == "executive_proposal":
+        lines.extend([
+            "## Executive Brief & Client Proposal Draft",
+            str(summary_data.get("overview", "")),
+            "",
+            "## Scope & Key Discussion Points",
+            *[f"- {p}" for p in summary_data.get("discussion_points", [])],
+            "",
+            "## Agreed Decisions & Deliverables",
+            *[f"- {d}" for d in (summary_data.get("decisions") or ["Pending client confirmation."])],
+            "",
+            "## Proposed Next Steps & Timeline",
+            *[
+                f"- {a.get('description')} (Owner: {a.get('assigned_to') or 'Team'} | Target: {a.get('due_date_text') or 'TBD'})"
+                for a in (summary_data.get("action_items") or [])
+            ],
+            "",
+            "## Closing",
+            str(summary_data.get("conclusion", "")),
+        ])
+        return "\n".join(lines)
+
+    if doc_kind == "followup_email_draft":
+        lines.extend([
+            f"Subject: Follow-up & Action Items — {title}",
+            "",
+            "Dear Team / Client,",
+            "",
+            f"Thank you for joining the session on {title}. Here is a concise summary:",
+            str(summary_data.get("overview", "")),
+            "",
+            "Key Action Items:",
+            *[
+                f"- {a.get('description')} (Owner: {a.get('assigned_to') or 'TBD'}, Due: {a.get('due_date_text') or 'TBD'})"
+                for a in (summary_data.get("action_items") or [])
+            ],
+            "",
+            "Please reply if any updates or corrections are needed.",
+            "",
+            "Best regards,",
+            "Prepared by ZENO AI (Review before sending)",
+        ])
+        return "\n".join(lines)
+
     if doc_kind == "action_item_report":
         lines.append("## Action Item Report")
         items = summary_data.get("action_items") or []

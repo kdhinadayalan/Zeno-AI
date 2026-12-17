@@ -31,6 +31,10 @@ class UserSettingsOut(BaseModel):
     voice_enabled: bool
     tts_rate: float
     default_explain_mode: str
+    confidential_mode: bool = False
+    monthly_token_limit: int = 500000
+    monthly_tts_char_limit: int = 200000
+    alert_threshold_pct: int = 80
 
     model_config = {"from_attributes": True}
 
@@ -41,6 +45,10 @@ class UserSettingsUpdate(BaseModel):
     voice_enabled: Optional[bool] = None
     tts_rate: Optional[float] = Field(default=None, ge=0.5, le=2.0)
     default_explain_mode: Optional[str] = None
+    confidential_mode: Optional[bool] = None
+    monthly_token_limit: Optional[int] = Field(default=None, ge=1000, le=50000000)
+    monthly_tts_char_limit: Optional[int] = Field(default=None, ge=1000, le=50000000)
+    alert_threshold_pct: Optional[int] = Field(default=None, ge=10, le=100)
 
 
 class UserOut(BaseModel):

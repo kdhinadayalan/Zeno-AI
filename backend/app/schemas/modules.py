@@ -102,6 +102,7 @@ class TaskCreate(BaseModel):
     title: str = Field(min_length=1, max_length=220)
     description: Optional[str] = None
     project_id: Optional[str] = None
+    assignee_id: Optional[str] = None
     status: str = Field(default="todo", pattern="^(todo|in_progress|review|done)$")
     priority: str = Field(default="medium", pattern="^(low|medium|high|urgent)$")
     due_date: Optional[datetime] = None
@@ -110,6 +111,7 @@ class TaskCreate(BaseModel):
 class TaskUpdate(BaseModel):
     title: Optional[str] = Field(default=None, min_length=1, max_length=220)
     description: Optional[str] = None
+    assignee_id: Optional[str] = None
     status: Optional[str] = Field(default=None, pattern="^(todo|in_progress|review|done)$")
     priority: Optional[str] = Field(default=None, pattern="^(low|medium|high|urgent)$")
     due_date: Optional[datetime] = None
@@ -118,6 +120,7 @@ class TaskUpdate(BaseModel):
 class TaskOut(BaseModel):
     id: str
     project_id: Optional[str]
+    assignee_id: Optional[str]
     title: str
     description: Optional[str]
     status: str
@@ -126,6 +129,21 @@ class TaskOut(BaseModel):
     created_at: datetime
 
     model_config = {"from_attributes": True}
+
+
+class HRRecordCreate(BaseModel):
+    employee_name: str = Field(min_length=2, max_length=120)
+    department: str = Field(default="General", max_length=80)
+    record_type: str = Field(default="onboarding", pattern="^(onboarding|leave|review|attendance)$")
+    status: str = Field(default="active", max_length=30)
+    notes: Optional[str] = None
+    organization_id: Optional[str] = None
+
+
+class HRRecordUpdate(BaseModel):
+    department: Optional[str] = Field(default=None, max_length=80)
+    status: Optional[str] = Field(default=None, max_length=30)
+    notes: Optional[str] = None
 
 
 class ReminderCreate(BaseModel):

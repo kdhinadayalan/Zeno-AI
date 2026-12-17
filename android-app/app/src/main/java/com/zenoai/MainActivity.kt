@@ -125,7 +125,7 @@ fun ZenoMainScaffold(
     ) { padding ->
         Box(modifier = Modifier.fillMaxSize().padding(padding)) {
             when (selectedTab) {
-                0 -> HomeScreen(api = api, user = user, onNavigateTab = { selectedTab = it })
+                0 -> HomeScreen(api = api, voice = voice, user = user, onNavigateTab = { selectedTab = it })
                 1 -> AssistantScreen(api = api, voice = voice)
                 2 -> ListenExplainScreen(api = api)
                 3 -> DocumentsScreen(api = api)

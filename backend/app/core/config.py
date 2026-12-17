@@ -46,6 +46,13 @@ class Settings(BaseSettings):
     LOCAL_WHISPER_MODEL: str = "tiny"
     SARVAM_API_KEY: str = ""
 
+    TTS_PROVIDER: str = "auto"  # auto | google_cloud | edge_tts | client_only
+    GOOGLE_TTS_API_KEY: str = ""
+    GOOGLE_TTS_VOICE_EN: str = "en-IN-Chirp3-HD-Aoede"
+    GOOGLE_TTS_VOICE_TA: str = "ta-IN-Chirp3-HD-Aoede"
+    EDGE_TTS_VOICE_EN: str = "en-IN-NeerjaNeural"
+    EDGE_TTS_VOICE_TA: str = "ta-IN-PallaviNeural"
+
     EMBEDDING_PROVIDER: str = "auto"  # auto | fastembed | offline
     FASTEMBED_MODEL: str = "BAAI/bge-small-en-v1.5"
 

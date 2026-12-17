@@ -15,6 +15,7 @@ from app.core.validation import validate_media_magic_bytes, wrap_untrusted_evide
 from app.database.base import get_db
 from app.models.entities import (
     ActionItem,
+    Approval,
     GeneratedDocument,
     MeetingSummary,
     Recording,
@@ -68,7 +69,7 @@ class RecordingAskRequest(BaseModel):
 class ExportDocumentRequest(BaseModel):
     doc_kind: str = Field(
         default="simple_summary",
-        pattern="^(simple_summary|meeting_minutes|classroom_lecture_notes|seminar_summary|topic_study_notes|action_item_report|full_transcript)$",
+        pattern="^(simple_summary|meeting_minutes|classroom_lecture_notes|seminar_summary|topic_study_notes|action_item_report|full_transcript|executive_proposal|followup_email_draft)$",
     )
     format: str = Field(default="docx", pattern="^(docx|pdf|txt)$")
     title: Optional[str] = None
@@ -758,3 +759,55 @@ def convert_action_item_to_task(
     item.status = "converted"
     db.commit()
     return {"task_id": task.id, "already_linked": False}
+
+
+@router.post("/recordings/{rec_id}/propose-followup")
+def propose_meeting_followup_email(
+    rec_id: str,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Creates a Human-in-the-Loop Approval proposal for a post-meeting follow-up email draft."""
+    rec = db.get(Recording, rec_id)
+    if not rec or rec.user_id != current_user.id:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Recording not found")
+
+    summary = (
+        db.query(MeetingSummary)
+        .filter(MeetingSummary.recording_id == rec.id)
+        .order_by(MeetingSummary.created_at.desc())
+        .first()
+    )
+    actions = db.query(ActionItem).filter(ActionItem.recording_id == rec.id).all()
+    draft_md = build_export_markdown(
+        doc_kind="followup_email_draft",
+        title=rec.title,
+        summary_data={
+            "overview": summary.overview if summary else "",
+            "action_items": [
+                {"description": a.description, "assigned_to": a.assigned_to, "due_date_text": a.due_date_text}
+                for a in actions
+            ],
+        },
+        transcript_text=rec.transcript.full_text if rec.transcript else "",
+        duration_seconds=rec.duration_seconds,
+    )
+    app_row = Approval(
+        user_id=current_user.id,
+        action_type="send_email_draft",
+        summary=f"Approve Follow-Up Email Draft: {rec.title[:75]}",
+        payload_json={"recording_id": rec.id, "title": rec.title, "draft_body": draft_md},
+        status="pending",
+    )
+    db.add(app_row)
+    record_audit_log(
+        db,
+        actor_id=current_user.id,
+        action="listen.propose_followup",
+        target_type="approval",
+        target_id=app_row.id,
+        details={"recording_id": rec.id},
+    )
+    db.commit()
+    db.refresh(app_row)
+    return {"approval_id": app_row.id, "status": app_row.status, "draft_preview": draft_md}

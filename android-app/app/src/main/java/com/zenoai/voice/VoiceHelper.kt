@@ -22,8 +22,22 @@ class VoiceHelper(private val context: Context) {
 
     fun speak(text: String, languageCode: String = "en", rate: Float = 1.0f) {
         if (!ttsReady || text.isBlank()) return
-        val locale = if (languageCode == "ta") Locale("ta", "IN") else Locale("en", "IN")
+        val locale = if (languageCode == "ta") {
+            Locale.Builder().setLanguage("ta").setRegion("IN").build()
+        } else {
+            Locale.Builder().setLanguage("en").setRegion("IN").build()
+        }
         tts?.language = locale
+        // Prefer female voice when available in device TTS engine
+        val voices = tts?.voices
+        val femaleVoice = voices?.firstOrNull { v ->
+            val n = v.name.lowercase()
+            v.locale.language == locale.language &&
+                (n.contains("female") || n.contains("neerja") || n.contains("pallavi") || n.contains("taf") || n.contains("end"))
+        }
+        if (femaleVoice != null) {
+            tts?.voice = femaleVoice
+        }
         tts?.setSpeechRate(rate)
         tts?.speak(text.take(1200), TextToSpeech.QUEUE_FLUSH, null, "zeno_tts")
     }

@@ -87,7 +87,7 @@ def classify_intent_and_select_agents(
         selected.append("project_agent")
 
     if any(
-        k in p for k in ("business", "briefing", "kpi", "executive summary", "team progress", "வணிக")
+        k in p for k in ("business", "briefing", "kpi", "executive summary", "team progress", "hr", "employee", "onboarding", "leave", "வணிக")
     ):
         selected.append("business_agent")
 

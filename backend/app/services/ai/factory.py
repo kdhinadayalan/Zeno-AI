@@ -3,7 +3,7 @@ from typing import List, Optional
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
-from app.models.entities import ApiUsage
+from app.models.entities import ApiUsage, UserSettings
 from app.services.ai.base import AIResponse, BaseAIProvider
 from app.services.ai.gemini_provider import GeminiProvider
 from app.services.ai.offline_provider import OfflineDeterministicProvider
@@ -60,6 +60,26 @@ async def run_ai_completion(
 ) -> AIResponse:
     settings = get_settings()
     provider = get_ai_provider()
+
+    # Enforce Business Confidentiality Mode & Monthly Token Budget Guardrails
+    if db is not None and user_id is not None:
+        user_settings = db.query(UserSettings).filter(UserSettings.user_id == user_id).first()
+        if user_settings:
+            if user_settings.confidential_mode and provider.name not in ("offline", "ollama"):
+                provider = (
+                    OpenAICompatibleProvider("ollama", settings.OLLAMA_BASE_URL, "ollama", settings.OLLAMA_MODEL)
+                    if settings.OLLAMA_BASE_URL and settings.AI_PROVIDER.lower().strip() == "ollama"
+                    else OfflineDeterministicProvider()
+                )
+            else:
+                used_tokens = sum(
+                    (u.input_tokens + u.output_tokens)
+                    for u in db.query(ApiUsage).filter(ApiUsage.user_id == user_id).all()
+                    if "tts" not in u.provider
+                )
+                if used_tokens >= user_settings.monthly_token_limit:
+                    provider = OfflineDeterministicProvider()
+
     try:
         resp = await provider.generate(
             prompt,

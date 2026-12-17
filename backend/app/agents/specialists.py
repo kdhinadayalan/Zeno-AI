@@ -10,6 +10,7 @@ from app.core.validation import wrap_untrusted_evidence
 from app.models.entities import (
     Document,
     FinanceRecord,
+    HRRecord,
     Memory,
     Project,
     Recording,
@@ -235,10 +236,17 @@ async def run_project_agent(db: Session, inp: AgentInput) -> AgentResult:
 async def run_business_agent(db: Session, inp: AgentInput) -> AgentResult:
     proj_res = await run_project_agent(db, inp)
     recordings = db.query(Recording).filter(Recording.user_id == inp.user_id).order_by(Recording.created_at.desc()).limit(3).all()
+    hr_rows = db.query(HRRecord).filter(HRRecord.user_id == inp.user_id).order_by(HRRecord.created_at.desc()).limit(5).all()
     rec_titles = [r.title for r in recordings]
+    hr_summary = (
+        ", ".join(f"{h.employee_name} ({h.record_type}: {h.status})" for h in hr_rows)
+        if hr_rows
+        else "None recorded yet"
+    )
     summary = (
-        "Executive Business Briefing (from authorized records):\n"
+        "Executive Business & HR Briefing (from authorized records):\n"
         f"{proj_res.summary}\n"
+        f"- HR / Team Operations: {hr_summary}\n"
         f"- Recent Meetings/Recordings: {', '.join(rec_titles) if rec_titles else 'None recorded yet'}"
     )
     return AgentResult(

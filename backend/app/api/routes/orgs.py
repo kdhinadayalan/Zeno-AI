@@ -192,3 +192,36 @@ def list_api_usage(
         .limit(limit)
         .all()
     )
+
+
+@router.get("/usage/summary")
+def get_usage_summary(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    rows = db.query(ApiUsage).filter(ApiUsage.user_id == current_user.id).all()
+    llm_tokens = sum((r.input_tokens + r.output_tokens) for r in rows if "tts" not in r.provider)
+    tts_chars = sum(r.output_tokens for r in rows if "tts" in r.provider)
+    total_cost_usd = round(sum(r.estimated_cost_usd for r in rows), 4)
+
+    us = current_user.settings
+    token_limit = us.monthly_token_limit if us else 500000
+    tts_limit = us.monthly_tts_char_limit if us else 200000
+    threshold = us.alert_threshold_pct if us else 80
+
+    token_pct = round((llm_tokens / max(1, token_limit)) * 100, 1)
+    tts_pct = round((tts_chars / max(1, tts_limit)) * 100, 1)
+
+    return {
+        "llm_tokens_used": llm_tokens,
+        "monthly_token_limit": token_limit,
+        "token_pct": token_pct,
+        "tts_chars_used": tts_chars,
+        "monthly_tts_char_limit": tts_limit,
+        "tts_pct": tts_pct,
+        "estimated_cost_usd": total_cost_usd,
+        "alert_threshold_pct": threshold,
+        "warning_reached": token_pct >= threshold or tts_pct >= threshold,
+        "limit_reached": llm_tokens >= token_limit or tts_chars >= tts_limit,
+        "confidential_mode": bool(us.confidential_mode) if us else False,
+    }

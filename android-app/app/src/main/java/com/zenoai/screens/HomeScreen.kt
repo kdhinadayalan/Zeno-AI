@@ -7,6 +7,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.VolumeUp
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -20,17 +21,22 @@ import androidx.compose.ui.unit.dp
 import com.zenoai.R
 import com.zenoai.data.*
 import com.zenoai.network.ApiClient
+import com.zenoai.voice.VoiceHelper
+import kotlinx.coroutines.launch
 
 @Composable
 fun HomeScreen(
     api: ApiClient,
+    voice: VoiceHelper,
     user: UserProfile?,
     onNavigateTab: (Int) -> Unit
 ) {
+    val scope = rememberCoroutineScope()
     var docCount by remember { mutableIntStateOf(0) }
     var taskCount by remember { mutableIntStateOf(0) }
     var recCount by remember { mutableIntStateOf(0) }
     var approvalCount by remember { mutableIntStateOf(0) }
+    var briefingText by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(Unit) {
         try {
@@ -83,6 +89,31 @@ fun HomeScreen(
                         Icon(Icons.Default.Mic, contentDescription = "Speak")
                         Spacer(Modifier.width(8.dp))
                         Text("Tap to Speak or Ask ZENO")
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    OutlinedButton(
+                        onClick = {
+                            scope.launch {
+                                try {
+                                    val res = api.get<Map<String, Any>>("/business/briefing")
+                                    val spoken = res["spoken_text"]?.toString().orEmpty()
+                                    if (spoken.isNotBlank()) {
+                                        briefingText = spoken
+                                        voice.speak(spoken, user?.settings?.preferredLanguage ?: "en")
+                                    }
+                                } catch (_: Exception) {
+                                }
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(Icons.Default.VolumeUp, contentDescription = "Briefing")
+                        Spacer(Modifier.width(8.dp))
+                        Text("Play 60s Female CEO Briefing")
+                    }
+                    briefingText?.let {
+                        Spacer(Modifier.height(8.dp))
+                        Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }

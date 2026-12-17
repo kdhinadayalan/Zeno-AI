@@ -51,6 +51,10 @@ class UserSettings(Base):
     voice_enabled: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     tts_rate: Mapped[float] = mapped_column(Float, default=1.0, nullable=False)
     default_explain_mode: Mapped[str] = mapped_column(String(40), default="simple_english", nullable=False)
+    confidential_mode: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    monthly_token_limit: Mapped[int] = mapped_column(Integer, default=500000, nullable=False)
+    monthly_tts_char_limit: Mapped[int] = mapped_column(Integer, default=200000, nullable=False)
+    alert_threshold_pct: Mapped[int] = mapped_column(Integer, default=80, nullable=False)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow, nullable=False)
 
     user: Mapped["User"] = relationship(back_populates="settings")
@@ -441,4 +445,19 @@ class EvalRun(Base):
     avg_latency_ms: Mapped[float] = mapped_column(Float, default=0.0, nullable=False)
     total_tokens: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     details_json: Mapped[dict] = mapped_column(JSON, default=dict, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+
+
+class HRRecord(Base):
+    __tablename__ = "hr_records"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
+    user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id", ondelete="CASCADE"), index=True, nullable=False)
+    organization_id: Mapped[Optional[str]] = mapped_column(String(36), ForeignKey("organizations.id", ondelete="SET NULL"), nullable=True)
+    employee_name: Mapped[str] = mapped_column(String(120), nullable=False)
+    department: Mapped[str] = mapped_column(String(80), default="General", nullable=False)
+    record_type: Mapped[str] = mapped_column(String(40), default="onboarding", nullable=False)  # onboarding|leave|review|attendance
+    status: Mapped[str] = mapped_column(String(30), default="active", nullable=False)
+    notes: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    effective_date: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
