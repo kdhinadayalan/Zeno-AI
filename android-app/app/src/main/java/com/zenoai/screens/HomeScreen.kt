@@ -1,12 +1,23 @@
 package com.zenoai.screens
 
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.zenoai.R
 import com.zenoai.data.*
 import com.zenoai.network.ApiClient
 
@@ -37,18 +48,42 @@ fun HomeScreen(
     ) {
         item {
             Card(modifier = Modifier.fillMaxWidth()) {
-                Column(modifier = Modifier.padding(16.dp)) {
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(16.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Image(
+                        painter = painterResource(id = R.drawable.zeno_avatar),
+                        contentDescription = "ZENO AI Assistant",
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .size(132.dp)
+                            .clip(CircleShape)
+                            .border(2.dp, MaterialTheme.colorScheme.primary, CircleShape)
+                    )
+                    Spacer(Modifier.height(10.dp))
                     Text(
-                        text = "Welcome, ${user?.name ?: "Executive"}",
+                        text = "Hello, ${user?.name ?: "Executive"}!",
                         style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary
                     )
                     Spacer(Modifier.height(4.dp))
                     Text(
-                        text = "Connected to the shared ZENO AI backend & multi-agent orchestrator.",
+                        text = "Think · Plan · Execute — How can I help you today?",
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center
                     )
+                    Spacer(Modifier.height(12.dp))
+                    Button(
+                        onClick = { onNavigateTab(1) },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(Icons.Default.Mic, contentDescription = "Speak")
+                        Spacer(Modifier.width(8.dp))
+                        Text("Tap to Speak or Ask ZENO")
+                    }
                 }
             }
         }
@@ -76,11 +111,6 @@ fun HomeScreen(
         }
 
         item {
-            Button(onClick = { onNavigateTab(1) }, modifier = Modifier.fillMaxWidth()) {
-                Text("Open Voice & AI Assistant (EN / தமிழ்)")
-            }
-        }
-        item {
             OutlinedButton(onClick = { onNavigateTab(2) }, modifier = Modifier.fillMaxWidth()) {
                 Text("ZENO Listen & Explain (Record / Analyze)")
             }
@@ -92,7 +122,7 @@ fun HomeScreen(
         }
         item {
             OutlinedButton(onClick = { onNavigateTab(4) }, modifier = Modifier.fillMaxWidth()) {
-                Text("Tasks, Business KPIs & Approvals")
+                Text("Tasks, Research, Slides & Approvals")
             }
         }
     }

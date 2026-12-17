@@ -449,7 +449,7 @@ export function HomePage() {
         </div>
 
         {/* CENTER COLUMN: Holographic ZENO Avatar + Speech Briefing + Pedestal Mic + Ask Bar */}
-        <div className="lg:col-span-5 flex flex-col justify-between items-center relative">
+        <div className="order-first lg:order-none lg:col-span-5 flex flex-col justify-between items-center relative">
           <div className="relative flex w-full flex-1 flex-col items-center justify-center min-h-[360px]">
             {/* Floating Holographic Greeting / Reply Bubble */}
             <div className={`${cardClass} relative z-10 mb-3 w-full max-w-md p-4 text-xs`}>
@@ -521,10 +521,10 @@ export function HomePage() {
                   src="/zeno-avatar.jpg"
                   alt="ZENO AI Hologram"
                   onError={() => setAvatarError(true)}
-                  className="h-56 w-56 object-contain rounded-full border border-cyan-400/30 shadow-[0_0_50px_rgba(6,182,212,0.3)]"
+                  className="h-64 w-64 object-cover rounded-full border border-cyan-400/30 shadow-[0_0_55px_rgba(6,182,212,0.35)]"
                   style={{
-                    maskImage: 'radial-gradient(circle, black 58%, transparent 96%)',
-                    WebkitMaskImage: 'radial-gradient(circle, black 58%, transparent 96%)',
+                    maskImage: 'radial-gradient(circle, black 62%, transparent 98%)',
+                    WebkitMaskImage: 'radial-gradient(circle, black 62%, transparent 98%)',
                   }}
                 />
               ) : (
@@ -578,6 +578,19 @@ export function HomePage() {
               <Send className="h-3.5 w-3.5" />
             </button>
           </form>
+
+          <div className="mt-2 flex flex-wrap justify-center gap-1.5">
+            {['Summarize my tasks', 'Check my financial runway', 'Help me study'].map((chip) => (
+              <button
+                key={chip}
+                type="button"
+                onClick={() => askFromHud(chip)}
+                className="rounded-full border border-cyan-500/25 bg-cyan-500/10 px-2.5 py-1 text-[10px] font-medium text-cyan-300 hover:bg-cyan-500/20"
+              >
+                {chip}
+              </button>
+            ))}
+          </div>
         </div>
 
         {/* RIGHT COLUMN: Quick Actions + Dashboard Progress Rings + Tagline */}
